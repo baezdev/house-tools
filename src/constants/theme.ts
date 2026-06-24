@@ -9,6 +9,8 @@ export const Colors = {
   white: "#FFFFFF",
   border: "#EAE1DA",
   text_disabled: "#5D5F5E",
+  accent_bg: "#ffdcc3",
+  accent: "#ff9939",
 };
 
 export const Spacing = {

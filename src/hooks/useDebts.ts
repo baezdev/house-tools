@@ -3,6 +3,7 @@ import {
   addPayment,
   deleteDebt,
   deletePayment,
+  getDebt,
   getDebtPayments,
   getDebts,
   getPaidTotal,
@@ -79,6 +80,14 @@ export function useDebts() {
   const makePayment = useCallback(
     async (debtId: number, amount: number, notes?: string | null) => {
       await addPayment(db, { debt_id: debtId, amount, notes });
+
+      // Auto-cerrar la deuda si ya se cubrió el total
+      const paidTotal = await getPaidTotal(db, debtId);
+      const debt = await getDebt(db, debtId);
+      if (debt && paidTotal >= debt.total_amount) {
+        await markAsPaid(db, debtId);
+      }
+
       await loadPayments(debtId);
       await loadTotalPending();
       await loadDebts();

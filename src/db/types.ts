@@ -37,6 +37,7 @@ export interface Debt {
   installments_total: number | null;
   reminder_day: number | null;
   created_at: string;
+  paid_total?: number; // from JOIN with debt_payments
 }
 
 export interface DebtPayment {

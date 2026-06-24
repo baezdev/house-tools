@@ -5,15 +5,18 @@ export async function getDebts(
   db: SQLiteDatabase,
   status?: Debt["status"],
 ): Promise<Debt[]> {
+  const query = `
+    SELECT debts.*, COALESCE(SUM(payments.amount), 0) AS paid_total
+    FROM debts
+    LEFT JOIN debt_payments payments ON payments.debt_id = debts.id
+    ${status ? "WHERE debts.status = ?" : ""}
+    GROUP BY debts.id
+    ORDER BY debts.due_date ASC
+  `;
   if (status) {
-    return await db.getAllAsync<Debt>(
-      "SELECT * FROM debts WHERE status = ? ORDER BY due_date ASC",
-      [status],
-    );
+    return await db.getAllAsync<Debt>(query, [status]);
   }
-  return await db.getAllAsync<Debt>(
-    "SELECT * FROM debts ORDER BY due_date ASC",
-  );
+  return await db.getAllAsync<Debt>(query);
 }
 
 export async function getTotalPending(db: SQLiteDatabase): Promise<number> {
@@ -49,6 +52,16 @@ export async function addDebt(
     debt.installments_total ?? null,
     debt.reminder_day ?? null,
   );
+}
+
+export async function getDebt(
+  db: SQLiteDatabase,
+  id: number,
+): Promise<Debt | null> {
+  return (await db.getFirstAsync<Debt>(
+    "SELECT * FROM debts WHERE id = ?",
+    [id],
+  )) ?? null;
 }
 
 export async function markAsPaid(

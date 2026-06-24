@@ -1,4 +1,5 @@
 import { BalanceCard } from "@/components/shared/balance-card";
+import { DebtCard } from "@/components/shared/debt-card";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Input } from "@/components/ui/input";
 import { Colors, Fonts, Spacing } from "@/constants/theme";
@@ -11,7 +12,13 @@ import {
   Notebook,
 } from "lucide-react-native";
 import { useCallback, useState } from "react";
-import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const validateDate = (value: string) => {
@@ -31,7 +38,14 @@ const validateDate = (value: string) => {
 };
 
 export default function Debts() {
-  const { totalPending, add, loadDebts, loadTotalPending, debts } = useDebts();
+  const {
+    totalPending,
+    add,
+    makePayment,
+    loadDebts,
+    loadTotalPending,
+    debts,
+  } = useDebts();
   const { formValues, errors, handleChange, resetForm, validate } = useForm(
     {
       description: "",
@@ -73,6 +87,21 @@ export default function Debts() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isInstallments, setIsInstallments] = useState(false);
 
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [paymentDebtId, setPaymentDebtId] = useState<number | null>(null);
+
+  const paymentForm = useForm(
+    { amount: "", notes: "" },
+    {
+      amount: (value) => {
+        const num = Number(value);
+        return !value || isNaN(num) || num <= 0
+          ? "Ingresá un monto válido"
+          : null;
+      },
+    },
+  );
+
   const addDebt = async () => {
     if (!validate()) {
       return;
@@ -103,6 +132,28 @@ export default function Debts() {
     }
   };
 
+  const handlePayment = async () => {
+    if (!paymentDebtId || !paymentForm.validate()) return;
+
+    try {
+      await makePayment(
+        paymentDebtId,
+        Number(paymentForm.formValues.amount),
+        paymentForm.formValues.notes || null,
+      );
+      paymentForm.resetForm();
+      setIsPaymentModalOpen(false);
+      setPaymentDebtId(null);
+    } catch (err) {
+      console.log(err);
+    }
+  };
+
+  const openPaymentModal = useCallback((debtId: number) => {
+    setPaymentDebtId(debtId);
+    setIsPaymentModalOpen(true);
+  }, []);
+
   const calculateCuota = useCallback(() => {
     const total = Number(formValues.total_amount);
     const installments = Number(formValues.installments_total);
@@ -112,41 +163,39 @@ export default function Debts() {
 
   return (
     <View style={styles.container}>
-      <SafeAreaView>
-        <View style={styles.greeting_container}>
-          <Text style={styles.greeting}>Deudas</Text>
-        </View>
+      <SafeAreaView style={{ flex: 1 }}>
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.scroll_content}
+        >
+          <View style={styles.greeting_container}>
+            <Text style={styles.greeting}>Deudas</Text>
+          </View>
 
-        <BalanceCard title="Deuda Total Pendiente" value={totalPending} />
-        <View style={{ marginVertical: Spacing.two_max }}>
-          <Pressable
-            style={styles.add_item}
-            onPress={() => setIsModalOpen(true)}
-          >
-            <BadgePlus size={20} color={Colors.primary} />
-            <Text style={styles.add_item_text}>Nueva Deuda</Text>
-          </Pressable>
-        </View>
+          <BalanceCard title="Deuda Total Pendiente" value={totalPending} />
+          <View style={{ marginVertical: Spacing.two_max }}>
+            <Pressable
+              style={styles.add_item}
+              onPress={() => setIsModalOpen(true)}
+            >
+              <BadgePlus size={20} color={Colors.primary} />
+              <Text style={styles.add_item_text}>Nueva Deuda</Text>
+            </Pressable>
+          </View>
 
-        <View>
-          <Text style={styles.upcoming_duedate}>Proximos vencimientos</Text>
-        </View>
+          <View>
+            <Text style={styles.upcoming_duedate}>Proximos vencimientos</Text>
+          </View>
 
-        <View>
-          <Text style={styles.upcoming_duedate}>Deudas Activas</Text>
-          <FlatList
-            data={debts}
-            renderItem={({ item }) => (
-              <View>
-                <Text>{item.description}</Text>
-                <Text>{item.total_amount}</Text>
-                <Text>{item.due_date}</Text>
-              </View>
-            )}
-            keyExtractor={(item) => item.id.toString()}
-          />
-          <View></View>
-        </View>
+          <View>
+            <Text style={styles.upcoming_duedate}>Deudas Activas</Text>
+            {debts.map((debt) => (
+              <DebtCard key={debt.id} debt={debt} onPay={openPaymentModal} />
+            ))}
+            <View></View>
+          </View>
+        </ScrollView>
+
         <BottomSheet
           isOpen={isModalOpen}
           labelSubmit="Añadir Deuda"
@@ -263,6 +312,36 @@ export default function Debts() {
             )}
           </View>
         </BottomSheet>
+
+        <BottomSheet
+          isOpen={isPaymentModalOpen}
+          labelSubmit="Abonar"
+          onSubmit={handlePayment}
+          title="Abonar"
+          onClose={() => {
+            setIsPaymentModalOpen(false);
+            setPaymentDebtId(null);
+            paymentForm.resetForm();
+          }}
+        >
+          <View style={{ gap: Spacing.one }}>
+            <Input
+              value={paymentForm.formValues.amount}
+              changeText={(text) => paymentForm.handleChange("amount", text)}
+              error={paymentForm.errors.amount}
+              icon={BadgeDollarSign}
+              placeholder="Monto"
+              keyboard="numeric"
+            />
+            <Input
+              value={paymentForm.formValues.notes}
+              changeText={(text) => paymentForm.handleChange("notes", text)}
+              error={null}
+              icon={Notebook}
+              placeholder="Nota (opcional)"
+            />
+          </View>
+        </BottomSheet>
       </SafeAreaView>
     </View>
   );
@@ -271,8 +350,14 @@ export default function Debts() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    paddingHorizontal: Spacing.three,
     backgroundColor: Colors.bg,
+  },
+  scroll: {
+    flex: 1,
+    paddingHorizontal: Spacing.three,
+  },
+  scroll_content: {
+    paddingBottom: Spacing.six,
   },
   greeting_container: {
     paddingTop: Spacing.three,
@@ -285,6 +370,7 @@ const styles = StyleSheet.create({
   upcoming_duedate: {
     fontSize: 20,
     fontFamily: Fonts.semiBold,
+    marginBottom: Spacing.two_max,
   },
   add_item: {
     paddingVertical: Spacing.two_max,
